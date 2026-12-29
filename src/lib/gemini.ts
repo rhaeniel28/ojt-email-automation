@@ -16,14 +16,70 @@ function getGeminiClient() {
 function describeTone(tone: PreferredTone | undefined) {
   switch (tone) {
     case "ultra_short":
-      return "Ultra-short, direct, and polite (4 to 6 crisp sentences total). Ideal for busy HR recruiters.";
+      return "Ultra-short, direct, and polite (2 very short body paragraphs + closing line, 4–5 crisp sentences total).";
     case "detailed_warm":
-      return "Formal yet warm and enthusiastic (3–4 well-crafted paragraphs highlighting relevant projects, coursework, and genuine interest in the company).";
+      return "Formal yet warm and sincere (3 short, easy-to-read paragraphs highlighting projects, coursework, and enthusiasm for the company + closing line).";
     case "concise_formal":
     default:
-      return "Concise, formal, and simple (3 short, clear paragraphs: 1) greeting, OJT role & student background, 2) relevant skills & fit for the role, 3) mention of attached documents/links & polite call to action).";
+      return "Simple, formal, and natural (2 short body paragraphs of 1–2 sentences each + optional links line + closing sentence + clean signature block).";
   }
 }
+
+function normalizeEmailBody(raw: string): string {
+  let text = raw
+    .replace(/\r\n/g, "\n")
+    .replace(/\\n/g, "\n")
+    .split("\n")
+    .map((line) => line.replace(/[ \t]+$/g, ""))
+    .join("\n")
+    .trim();
+
+  // Ensure a blank line after a greeting line (e.g., "Good day Ms. Santos,")
+  text = text.replace(
+    /^((?:Good day|Dear|Hi|Hello)[^\n,]*,)[ \t]*\n(?!\n)/i,
+    "$1\n\n"
+  );
+
+  // Ensure a blank line before common closing sentences
+  text = text.replace(
+    /([^\n])\n((?:Thank you for your time|Thank you, and|I look forward to hearing|Please let me know)[^\n]*)/gi,
+    "$1\n\n$2"
+  );
+
+  // Ensure a blank line before common sign-offs
+  text = text.replace(
+    /([^\n])\n((?:Best regards|Kind regards|Warm regards|Sincerely|Respectfully),)/gi,
+    "$1\n\n$2"
+  );
+
+  // Collapse 3+ consecutive newlines down to a single blank line
+  text = text.replace(/\n{3,}/g, "\n\n");
+
+  return text;
+}
+
+const FORMAT_GUIDE = `EXACT PARAGRAPH FORMAT & SPACING (strictly follow this clean Gmail layout, with a single blank line between every paragraph/section):
+
+Good day <Contact Name or Hiring Team>,
+
+<Paragraph 1 (1–2 short sentences): Introduce yourself by full name, course, and school, state the OJT/internship role and company, and mention your attached resume/documents.>
+
+<Paragraph 2 (1–2 short sentences): Express that you believe you are qualified / eager to contribute with your relevant skills, and that you would be glad to have an interview to learn more about the OJT role.>
+
+<Optional Paragraph 3 (ONLY if links are provided): Share your link(s) neatly on a short line, e.g. "Here is the link to my portfolio: https://...">
+
+Thank you for your time and consideration.
+
+Best regards,
+<Full Name>
+<Course, School>
+<Phone>
+
+FORMATTING RULES:
+- Put exactly ONE blank line (\\n\\n) between the greeting, each body paragraph, the closing line, and "Best regards,".
+- Inside the signature block after "Best regards,", use single line breaks (\\n) so Name, Course/School, and Phone sit neatly one per line. If the applicant provided a Preferred Sign-off, use that instead.
+- Keep paragraphs short, simple, direct, and easy to scan on a phone screen. No long walls of text.
+- Plain text only (no markdown asterisks, no bullet points in the email body, no HTML tags).`;
 
 function buildApplicantContext(
   profile: Profile | null,
@@ -96,12 +152,12 @@ TASK:
    - extracted_notes: Brief bullet summary of key details spotted (location, remote/hybrid/onsite, required skills, subject line instructions, or deadlines).
    - source_text: Clean transcription of the job posting text (if an image was provided) or the cleaned input text.
 3. Draft a UNIQUE, natural, formal, and simple OJT application email tailored specifically to this company, contact person, and role:
-   - Tone & Structure: ${toneGuide}
-   - If the posting specifies a required email subject format (e.g., "[OJT] Role - Name"), follow it; otherwise write a clear, formal subject line like "OJT Application: <Role> — <Applicant Name>".
-   - Address the contact person by name if known (e.g., "Dear Ms. Santos,"), otherwise use "Dear Hiring Team," or "Dear <Company> Recruitment Team,".
-   - Mention the attached files naturally if provided, and include the applicant's links neatly if provided.
-   - Avoid robotic clichés, buzzwords, or overly long walls of text. Keep it genuine, clear, and easy to read.
-   - Output plain text for email_body (no markdown asterisks or HTML tags).
+   - Tone: ${toneGuide}
+   - If the posting specifies a required email subject format (e.g., "[OJT] Role - Name"), follow it; otherwise write a clear, formal subject line like "OJT Internship Application – <Applicant Name>" or "OJT Application: <Role> – <Applicant Name>".
+   - Address the contact person politely if known (e.g., "Good day Ms. Santos," or "Good day sir Kean,"), otherwise use "Good day Hiring Team,".
+   - Avoid robotic clichés, buzzwords, or overly long sentences. Keep it genuine and concise.
+
+${FORMAT_GUIDE}
 
 APPLICANT PROFILE & DEFAULTS:
 ${applicantContext}
@@ -166,7 +222,7 @@ ${params.sourceText ? `\nJOB POSTING TEXT:\n${params.sourceText}` : ""}`;
     extracted_notes: (parsed.extracted_notes ?? "").trim(),
     source_text: (parsed.source_text ?? params.sourceText ?? "").trim(),
     email_subject: (parsed.email_subject ?? "").trim(),
-    email_body: (parsed.email_body ?? "").trim(),
+    email_body: normalizeEmailBody(parsed.email_body ?? ""),
   };
 }
 
@@ -232,7 +288,7 @@ ${params.currentSubject}
 CURRENT BODY:
 ${params.currentBody}
 
-Return plain text only (no markdown formatting or HTML tags).`;
+${FORMAT_GUIDE}`;
 
   const response = await ai.models.generateContent({
     model: GEMINI_MODEL,
@@ -262,6 +318,6 @@ Return plain text only (no markdown formatting or HTML tags).`;
 
   return {
     email_subject: (parsed.email_subject ?? params.currentSubject).trim(),
-    email_body: (parsed.email_body ?? params.currentBody).trim(),
+    email_body: normalizeEmailBody(parsed.email_body ?? params.currentBody),
   };
 }

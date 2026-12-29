@@ -16,17 +16,25 @@ function escapeHtml(input: string) {
 }
 
 function textToCleanHtml(body: string) {
-  const escaped = escapeHtml(body);
+  const normalized = body
+    .replace(/\r\n/g, "\n")
+    .replace(/\\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+  const escaped = escapeHtml(normalized);
   const linked = escaped.replace(
     /(https?:\/\/[^\s<]+)/g,
-    '<a href="$1" style="color:#2d5a27;text-decoration:underline;">$1</a>'
+    '<a href="$1" style="color:#1155cc;text-decoration:underline;">$1</a>'
   );
   const paragraphs = linked
     .split(/\n{2,}/)
-    .map((p) => `<p style="margin:0 0 14px 0;">${p.replace(/\n/g, "<br/>")}</p>`)
+    .map(
+      (p) =>
+        `<p style="margin:0 0 16px 0;line-height:1.5;">${p.replace(/\n/g, "<br/>")}</p>`
+    )
     .join("");
 
-  return `<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14.5px;line-height:1.65;color:#1a1a1a;">${paragraphs}</div>`;
+  return `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#222222;">${paragraphs}</div>`;
 }
 
 export async function sendViaGmailSmtp(params: {
