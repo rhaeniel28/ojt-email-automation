@@ -1,7 +1,7 @@
 import { GoogleGenAI, Type } from "@google/genai";
 import type { IncludedLink, PreferredTone, Profile } from "@/types/database";
 
-const GEMINI_MODEL = "gemini-2.5-flash";
+const GEMINI_MODEL = process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash-lite";
 
 function getGeminiClient() {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
