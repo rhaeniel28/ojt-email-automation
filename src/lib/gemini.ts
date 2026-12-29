@@ -1,7 +1,20 @@
 import { GoogleGenAI, Type } from "@google/genai";
 import type { IncludedLink, PreferredTone, Profile } from "@/types/database";
 
-const GEMINI_MODEL = process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash-lite";
+const DEFAULT_MODEL_CHAIN = [
+  "gemini-3.5-flash-lite",
+  "gemini-3.1-flash-lite",
+  "gemini-3.8-flash",
+  "gemini-3-flash-preview",
+];
+
+function getModelCandidates(): string[] {
+  const configured = process.env.GEMINI_MODEL?.trim();
+  const list = configured
+    ? [configured, ...DEFAULT_MODEL_CHAIN]
+    : DEFAULT_MODEL_CHAIN;
+  return Array.from(new Set(list));
+}
 
 function getGeminiClient() {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
@@ -11,6 +24,69 @@ function getGeminiClient() {
     );
   }
   return new GoogleGenAI({ apiKey });
+}
+
+function isRetryableGeminiError(err: unknown): boolean {
+  const message =
+    err instanceof Error ? err.message : typeof err === "string" ? err : "";
+  const status =
+    typeof err === "object" && err !== null && "status" in err
+      ? Number((err as { status?: unknown }).status)
+      : NaN;
+
+  if ([404, 429, 500, 502, 503, 504].includes(status)) {
+    return true;
+  }
+
+  return /503|502|504|500|429|404|UNAVAILABLE|RESOURCE_EXHAUSTED|NOT_FOUND|high demand|overloaded|temporarily/i.test(
+    message
+  );
+}
+
+async function sleep(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function generateWithFallback(
+  ai: GoogleGenAI,
+  request: Omit<Parameters<GoogleGenAI["models"]["generateContent"]>[0], "model">
+) {
+  const candidates = getModelCandidates();
+  let lastError: unknown;
+
+  for (let i = 0; i < candidates.length; i++) {
+    const model = candidates[i];
+    try {
+      const response = await ai.models.generateContent({
+        ...request,
+        model,
+      });
+      if (response.text) {
+        return response;
+      }
+      lastError = new Error(`Model ${model} returned an empty response.`);
+    } catch (err) {
+      lastError = err;
+      const canRetry = isRetryableGeminiError(err);
+      const hasNext = i < candidates.length - 1;
+      console.warn(
+        `[gemini] model "${model}" failed${canRetry && hasNext ? ", trying backup model" : ""}:`,
+        err instanceof Error ? err.message : err
+      );
+      if (!canRetry || !hasNext) {
+        throw err;
+      }
+      // Small backoff before switching to the spare model
+      await sleep(500);
+    }
+  }
+
+  throw (
+    lastError ??
+    new Error(
+      "All Gemini models are temporarily busy. Please try again in a few seconds."
+    )
+  );
 }
 
 function describeTone(tone: PreferredTone | undefined) {
@@ -177,8 +253,7 @@ ${params.sourceText ? `\nJOB POSTING TEXT:\n${params.sourceText}` : ""}`;
   }
   contents.push(prompt);
 
-  const response = await ai.models.generateContent({
-    model: GEMINI_MODEL,
+  const response = await generateWithFallback(ai, {
     contents,
     config: {
       responseMimeType: "application/json",
@@ -290,8 +365,7 @@ ${params.currentBody}
 
 ${FORMAT_GUIDE}`;
 
-  const response = await ai.models.generateContent({
-    model: GEMINI_MODEL,
+  const response = await generateWithFallback(ai, {
     contents: prompt,
     config: {
       responseMimeType: "application/json",
