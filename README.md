@@ -18,8 +18,8 @@ An AI-powered OJT application email automation web app built with **Next.js (App
 Copy `.env.example` to `.env.local` for local development, and add the same variables in **Vercel → Project Settings → Environment Variables**:
 
 ```env
-NEXT_PUBLIC_SUPABASE_URL=https://zzkosfmickvobqykxxav.supabase.co
-NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_YN7cxoIvFr9CYG1NnpGLSw_OVXWFMd3
+NEXT_PUBLIC_SUPABASE_URL=
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=
 
 # Google AI Studio: https://aistudio.google.com/apikey
 GEMINI_API_KEY=
