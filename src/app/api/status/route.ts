@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireAdminUser } from "@/lib/auth";
+import { getSupabaseConfig } from "@/lib/supabase/config";
 
 export async function GET() {
   const { user, forbidden } = await requireAdminUser();
@@ -10,11 +11,10 @@ export async function GET() {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
+  const { url, key } = getSupabaseConfig();
+
   return NextResponse.json({
-    supabaseConfigured: Boolean(
-      process.env.NEXT_PUBLIC_SUPABASE_URL &&
-        process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
-    ),
+    supabaseConfigured: Boolean(url && key),
     geminiConfigured: Boolean(process.env.GEMINI_API_KEY?.trim()),
     gmailConfigured: Boolean(
       process.env.GMAIL_USER?.trim() && process.env.GMAIL_APP_PASSWORD?.trim()

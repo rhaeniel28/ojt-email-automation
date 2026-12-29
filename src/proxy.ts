@@ -1,13 +1,18 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { getSupabaseConfig } from "@/lib/supabase/config";
 
 export async function proxy(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request });
 
-  const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
-    {
+  const pathname = request.nextUrl.pathname;
+  const isLoginRoute = pathname.startsWith("/login");
+  const isApiRoute = pathname.startsWith("/api/");
+
+  try {
+    const { url, key } = getSupabaseConfig();
+
+    const supabase = createServerClient(url, key, {
       cookies: {
         getAll() {
           return request.cookies.getAll();
@@ -22,39 +27,42 @@ export async function proxy(request: NextRequest) {
           );
         },
       },
-    }
-  );
+    });
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
 
-  const pathname = request.nextUrl.pathname;
-  const isLoginRoute = pathname.startsWith("/login");
-  const isApiRoute = pathname.startsWith("/api/");
-
-  if (!user && !isLoginRoute && !isApiRoute) {
-    const loginUrl = request.nextUrl.clone();
-    loginUrl.pathname = "/login";
-    return NextResponse.redirect(loginUrl);
-  }
-
-  if (user) {
-    const adminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
-    const isUnauthorizedAdmin =
-      Boolean(adminEmail) && user.email?.toLowerCase() !== adminEmail;
-
-    if (isUnauthorizedAdmin && !isLoginRoute && !isApiRoute) {
+    if (!user && !isLoginRoute && !isApiRoute) {
       const loginUrl = request.nextUrl.clone();
       loginUrl.pathname = "/login";
-      loginUrl.searchParams.set("error", "unauthorized");
       return NextResponse.redirect(loginUrl);
     }
 
-    if (!isUnauthorizedAdmin && isLoginRoute) {
-      const homeUrl = request.nextUrl.clone();
-      homeUrl.pathname = "/";
-      return NextResponse.redirect(homeUrl);
+    if (user) {
+      const adminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
+      const isUnauthorizedAdmin =
+        Boolean(adminEmail) && user.email?.toLowerCase() !== adminEmail;
+
+      if (isUnauthorizedAdmin && !isLoginRoute && !isApiRoute) {
+        const loginUrl = request.nextUrl.clone();
+        loginUrl.pathname = "/login";
+        loginUrl.searchParams.set("error", "unauthorized");
+        return NextResponse.redirect(loginUrl);
+      }
+
+      if (!isUnauthorizedAdmin && isLoginRoute) {
+        const homeUrl = request.nextUrl.clone();
+        homeUrl.pathname = "/";
+        return NextResponse.redirect(homeUrl);
+      }
+    }
+  } catch (err) {
+    console.error("[proxy] auth check failed:", err);
+    if (!isLoginRoute && !isApiRoute) {
+      const loginUrl = request.nextUrl.clone();
+      loginUrl.pathname = "/login";
+      return NextResponse.redirect(loginUrl);
     }
   }
 
